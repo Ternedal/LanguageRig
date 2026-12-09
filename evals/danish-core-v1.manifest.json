@@ -1,0 +1,28 @@
+{
+  "format": "languagerig-eval-set/v1",
+  "name": "danish-core",
+  "version": "1",
+  "cases_file": "danish-core-v1.jsonl",
+  "cases_sha256": "b2953a81a98120a70699aa371ccff4b65d77ca6de0c717dc0bf167c454366ff3",
+  "case_count": 37,
+  "categories": {
+    "dates": 4,
+    "format": 1,
+    "grounding": 3,
+    "instruction": 2,
+    "knowledge": 1,
+    "morphology": 15,
+    "numerals": 5,
+    "orthography": 3,
+    "review": 2,
+    "translation": 1
+  },
+  "thresholds": {
+    "max_total_regressions": 0,
+    "max_category_regressions": 0,
+    "min_candidate_pass_rate": null,
+    "calibrated": false,
+    "note": "Provisional: no check the baseline passes may fail on the candidate. No absolute floor until a baseline has been measured on the rig; then set min_candidate_pass_rate, mark calibrated and bump the version."
+  },
+  "rules": "Changing a case, a check or a threshold is a new version: new file, new manifest. Free-form cases (category 'review') have no checks and are for human review only."
+}

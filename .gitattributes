@@ -2,3 +2,5 @@
 *.ps1 text eol=lf
 *.py text eol=lf
 *.json text eol=lf
+# The eval set is pinned by sha256: a CRLF checkout must not change its bytes.
+evals/*.jsonl -text

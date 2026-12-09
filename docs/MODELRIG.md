@@ -52,6 +52,34 @@ Ollama har registreret kandidaten. En afsluttet comparison betyder, at
 de forventede modelsvar er modtaget og gemt. Disse tilstande dokumenterer
 ikke i sig selv bedre dansk, faglig korrekthed eller fungerende værktøjskald.
 
+### Versioneret dansk evalueringssæt og regressionsgate
+
+`evals/danish-core-v1.jsonl` er 37 cases: 35 med én deterministisk kontrol og 2
+fritekst-cases til menneskelig vurdering. Kontrollerne dækker instruktion,
+retskrivning, bøjning (flertal, bestemt form, køn, datid, gradbøjning),
+talord (halvtreds/halvfjerds/halvfems), datoer, tekstgrundlag, inklusive "ved
+ikke" når teksten ikke svarer, samt format. `evals/danish-core-v1.manifest.json`
+binder filens sha256 og tærsklerne. Ændres en case eller en tærskel, er det en
+ny version.
+
+~~~powershell
+& .\.venv\Scripts\languagerig.exe evaluate evals\danish-core-v1.jsonl .\data\eval\run1 --baseline <baseline> --candidate <kandidat>
+& .\.venv\Scripts\languagerig.exe gate evals\danish-core-v1.manifest.json .\data\eval\run1\comparison.json
+~~~
+
+`gate` giver `PASS`, `FAIL` (med hver regredieret case navngivet) eller
+`NOT_COMPARABLE`: andre case-bytes, en case der mangler, er dobbelt eller har
+skiftet kategori, eller en ufuldstændig eller fejlformet kørsel. Exit-koderne er
+0 for PASS, 1 for FAIL, 3 for NOT_COMPARABLE og 2 for ulæseligt input. Gaten
+genberegner hver kontrol ud fra de gemte svar med sættets egne definitioner og
+stoler aldrig på kørslens egne resultater. `one_of` bruges til sproglig
+korrekthed og tåler NFC, store og små bogstaver, mellemrum og ét afsluttende
+punktum eller udråbstegn. Formatkrav, som "Svar kun med tallet" og datoformater, kontrolleres med `exact`. `exact` ser kun bort fra mellemrum og linjeskift før og efter svaret. Gaten afviser også en kørsel med tomme modelnavne, manglende eller ens digests, tomme svar eller prompts, der afviger fra sættet. `json_keys`
+afviser dublerede nøgler og NaN/Infinity. Tærsklerne er **ikke kalibreret**: v1 kræver kun, at ingen kontrol,
+baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, når
+en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
+påstår aldrig bedre dansk.
+
 GPU-træning, GGUF-konvertering, modelkvalitet og klientadfærd afprøves på
 riggen. Den direkte sammenligning bruger ikke ModelRigs RAG; en separat
 RAG-måling skal give baseline og kandidat samme dokumentadgang.
