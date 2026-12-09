@@ -3,7 +3,7 @@
   "name": "danish-core",
   "version": "1",
   "cases_file": "danish-core-v1.jsonl",
-  "cases_sha256": "bd49a018631332ace406ec2f6d93d4e20d64595893d7e4c0653bbfde6851b20c",
+  "cases_sha256": "b2953a81a98120a70699aa371ccff4b65d77ca6de0c717dc0bf167c454366ff3",
   "case_count": 37,
   "categories": {
     "dates": 4,

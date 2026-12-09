@@ -104,8 +104,15 @@ def judge(comparison: dict, manifest: dict, cases: list[dict]) -> dict:
     if comparison.get("cases_sha256") != manifest["cases_sha256"]:
         return not_comparable("comparison was run on other case bytes than this eval-set version")
     baseline, candidate = comparison.get("baseline"), comparison.get("candidate")
-    if not isinstance(baseline, str) or not isinstance(candidate, str) or baseline == candidate:
-        return not_comparable("comparison does not name two different models")
+    if (not isinstance(baseline, str) or not isinstance(candidate, str) or not baseline.strip()
+            or not candidate.strip() or baseline == candidate):
+        return not_comparable("comparison does not name two different, non-empty models")
+    digests = comparison.get("model_digests")
+    if not isinstance(digests, dict) or not all(
+            isinstance(digests.get(m), str) and digests[m].strip() for m in (baseline, candidate)):
+        return not_comparable("comparison lacks an Ollama digest for both models")
+    if digests[baseline] == digests[candidate]:
+        return not_comparable("baseline and candidate have the same digest: the same model twice")
     rows = comparison.get("results")
     if not isinstance(rows, list) or not rows:
         return not_comparable("comparison has no results")
@@ -126,9 +133,14 @@ def judge(comparison: dict, manifest: dict, cases: list[dict]) -> dict:
         case = expected[row["id"]]
         if row.get("category", "unspecified") != case.get("category", "unspecified"):
             return not_comparable(f"case {row['id']!r} has another category than the pinned set")
+        if row.get("prompt") != case["prompt"]:
+            return not_comparable(f"case {row['id']!r} was asked with another prompt than the pinned set")
         rb, rc = _response(row, baseline), _response(row, candidate)
         if rb is None or rc is None:
             return not_comparable(f"case {row['id']!r} lacks a recorded response")
+        if not rb.strip() or not rc.strip():
+            # The evaluator itself refuses an empty answer; one here was not produced by it.
+            return not_comparable(f"case {row['id']!r} has an empty recorded response")
         b = [c["passed"] for c in check_response(rb, case.get("checks", []))]
         c = [c["passed"] for c in check_response(rc, case.get("checks", []))]
         cat = case.get("category", "unspecified")

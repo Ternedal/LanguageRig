@@ -112,9 +112,23 @@ class EvalSetTests(unittest.TestCase):
             self.assertFalse(check_response(bad, check)[0]["passed"], bad)
         self.assertEqual(normalize_answer("  Ved   ikke. "), "ved ikke")
 
+    def test_all_empty_answers_are_not_a_pass(self):
+        comparison = self.run_comparison(self.all_correct(), self.all_correct(), "empty")
+        for row in comparison["results"]:
+            for entry in row["models"].values():
+                entry["response"] = ""
+        self.assertEqual(judge(comparison, self.manifest)["verdict"], "NOT_COMPARABLE")
+
     def test_strict_format_and_json(self):
+        strict = ("instruktion-tal", "alfabet-antal", "tal-73", "regning-7x8", "dato-format", "juleaften")
+        for cid in strict:
+            case = next(c for c in self.cases if c["id"] == cid)
+            self.assertEqual(case["checks"][0]["kind"], "exact", f"{cid}: a format instruction is checked exactly")
+            self.assertFalse(check_response(case["checks"][0]["value"] + "!", case["checks"])[0]["passed"], cid)
+        for case in self.cases:
+            if "Svar kun med tallet" in case["prompt"]:
+                self.assertEqual(case["checks"][0]["kind"], "exact", case["id"])
         case = next(c for c in self.cases if c["id"] == "instruktion-tal")
-        self.assertEqual(case["checks"][0]["kind"], "exact", "a format instruction is checked exactly")
         self.assertFalse(check_response("7!", case["checks"])[0]["passed"])
         self.assertTrue(check_response("7", case["checks"])[0]["passed"])
         keys = [{"kind": "json_keys", "value": ["titel", "forklaring"]}]
@@ -154,6 +168,14 @@ class EvalSetTests(unittest.TestCase):
             (lambda c: c.update(cases_sha256="0" * 64), "other case bytes"),
             (lambda c: c.update(status="failed"), "status"),
             (lambda c: c.update(candidate=c["baseline"]), "two different"),
+            (lambda c: c.update(baseline=""), "non-empty"),
+            (lambda c: c.update(baseline="  "), "non-empty"),
+            (lambda c: c.pop("model_digests"), "digest for both"),
+            (lambda c: c["model_digests"].update({c["candidate"]: ""}), "digest for both"),
+            (lambda c: c["model_digests"].update({c["candidate"]: c["model_digests"][c["baseline"]]}), "same digest"),
+            (lambda c: c["results"][0]["models"][c["candidate"]].update(response="  "), "empty recorded response"),
+            (lambda c: c["results"][0].update(prompt="Svar kun med ordet Klar."), "another prompt"),
+            (lambda c: c["results"][0].pop("prompt"), "another prompt"),
             (lambda c: c["results"][0]["models"].pop(c["candidate"]), "lacks a recorded response"),
             (lambda c: c["results"][0]["models"].update({c["candidate"]: "x"}), "lacks a recorded response"),
             (lambda c: c["results"][0].update(models=[]), "lacks a recorded response"),

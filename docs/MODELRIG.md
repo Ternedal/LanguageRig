@@ -74,7 +74,7 @@ skiftet kategori, eller en ufuldstændig eller fejlformet kørsel. Exit-koderne 
 genberegner hver kontrol ud fra de gemte svar med sættets egne definitioner og
 stoler aldrig på kørslens egne resultater. `one_of` bruges til sproglig
 korrekthed og tåler NFC, store og små bogstaver, mellemrum og ét afsluttende
-punktum eller udråbstegn. Formatkrav kontrolleres med `exact`. `json_keys`
+punktum eller udråbstegn. Formatkrav, som "Svar kun med tallet" og datoformater, kontrolleres med `exact`. `exact` ser kun bort fra mellemrum og linjeskift før og efter svaret. Gaten afviser også en kørsel med tomme modelnavne, manglende eller ens digests, tomme svar eller prompts, der afviger fra sættet. `json_keys`
 afviser dublerede nøgler og NaN/Infinity. Tærsklerne er **ikke kalibreret**: v1 kræver kun, at ingen kontrol,
 baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, når
 en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
