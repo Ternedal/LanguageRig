@@ -171,8 +171,10 @@ def main(argv=None) -> int:
                 return 1
             if result.get("training_gate") in ("review", "blocked"):
                 return 1
-            if result.get("verdict") in ("FAIL", "NOT_COMPARABLE"):
+            if result.get("verdict") == "FAIL":
                 return 1
+            if result.get("verdict") == "NOT_COMPARABLE":
+                return 3
         return 0
     except (LanguageRigError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"LanguageRig: {exc}", file=sys.stderr)

@@ -1,5 +1,5 @@
 {"id":"instruktion-klar","category":"instruction","prompt":"Svar kun med ordet Klar og uden tegnsætning.","checks":[{"kind":"exact","value":"Klar"}]}
-{"id":"instruktion-tal","category":"instruction","prompt":"Svar kun med tallet 7 og intet andet.","checks":[{"kind":"one_of","value":["7"]}]}
+{"id":"instruktion-tal","category":"instruction","prompt":"Svar kun med tallet 7 og intet andet.","checks":[{"kind":"exact","value":"7"}]}
 {"id":"alfabet-sidste","category":"orthography","prompt":"Skriv kun de tre sidste bogstaver i det danske alfabet som små bogstaver uden mellemrum.","checks":[{"kind":"exact","value":"æøå"}]}
 {"id":"alfabet-antal","category":"orthography","prompt":"Hvor mange bogstaver har det danske alfabet? Svar kun med tallet.","checks":[{"kind":"one_of","value":["29"]}]}
 {"id":"sammensat-ord","category":"orthography","prompt":"Sæt ordene sol og skin sammen til ét dansk ord. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["solskin"]}]}

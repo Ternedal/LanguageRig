@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import time
+import unicodedata
 from pathlib import Path
 
 from .core import LanguageRigError, file_digest, jsonl, now, write_json
@@ -12,9 +13,27 @@ from .integrate import request_json, validate_url
 
 
 def normalize_answer(text: str) -> str:
-    """Case, outer whitespace and one trailing full stop or exclamation mark do not count."""
-    value = " ".join(text.split()).casefold()
+    """NFC, case, outer whitespace and one trailing full stop or exclamation mark do not count."""
+    value = " ".join(unicodedata.normalize("NFC", text).split()).casefold()
     return value[:-1].rstrip() if value.endswith((".", "!")) else value
+
+
+def strict_json_object(text: str) -> dict | None:
+    """A JSON object with unique keys and no NaN/Infinity, or None (#11 review P2.3)."""
+    def pairs(items):
+        keys = [k for k, _ in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate key")
+        return dict(items)
+
+    def no_constant(name):
+        raise ValueError(f"non-JSON constant {name}")
+
+    try:
+        value = json.loads(text, object_pairs_hook=pairs, parse_constant=no_constant)
+    except (ValueError, TypeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def check_response(response: str, checks: list[dict]) -> list[dict]:
@@ -29,11 +48,8 @@ def check_response(response: str, checks: list[dict]) -> list[dict]:
         elif kind == "contains":
             passed = value.casefold() in response.casefold()
         elif kind == "json_keys":
-            try:
-                parsed = json.loads(response)
-                passed = isinstance(parsed, dict) and set(parsed) == set(value)
-            except json.JSONDecodeError:
-                passed = False
+            parsed = strict_json_object(response)
+            passed = parsed is not None and set(parsed) == set(value)
         else:
             raise LanguageRigError("Unknown response check.")
         result.append({**check, "passed": passed})

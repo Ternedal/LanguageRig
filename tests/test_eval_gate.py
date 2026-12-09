@@ -13,7 +13,7 @@ from pathlib import Path
 from languagerig.cli import main
 from languagerig.core import LanguageRigError, file_digest
 from languagerig.evaluate import check_response, evaluate, normalize_answer
-from languagerig.gate import judge, load_manifest, verify_cases
+from languagerig.gate import judge as _judge, load_cases, load_manifest, verify_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "evals" / "danish-core-v1.manifest.json"
@@ -61,6 +61,13 @@ def ollama(answers: dict[str, dict[str, str]]):
         thread.join()
 
 
+PINNED = load_cases(CASES)
+
+
+def judge(comparison, manifest):
+    return _judge(comparison, manifest, PINNED)
+
+
 class EvalSetTests(unittest.TestCase):
     def setUp(self):
         self.cases = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines()]
@@ -97,11 +104,24 @@ class EvalSetTests(unittest.TestCase):
 
     def test_one_of_tolerates_case_spacing_and_one_final_stop_only(self):
         check = [{"kind": "one_of", "value": ["København"]}]
+        self.assertTrue(check_response("Ka\u030ab", [{"kind": "one_of", "value": ["Kåb"]}])[0]["passed"],
+                        "NFD å (a + combining ring) equals NFC å")
         for ok in ("København", " københavn ", "KØBENHAVN.", "København!"):
             self.assertTrue(check_response(ok, check)[0]["passed"], ok)
         for bad in ("Det er København", "København..", "Kbh", ""):
             self.assertFalse(check_response(bad, check)[0]["passed"], bad)
         self.assertEqual(normalize_answer("  Ved   ikke. "), "ved ikke")
+
+    def test_strict_format_and_json(self):
+        case = next(c for c in self.cases if c["id"] == "instruktion-tal")
+        self.assertEqual(case["checks"][0]["kind"], "exact", "a format instruction is checked exactly")
+        self.assertFalse(check_response("7!", case["checks"])[0]["passed"])
+        self.assertTrue(check_response("7", case["checks"])[0]["passed"])
+        keys = [{"kind": "json_keys", "value": ["titel", "forklaring"]}]
+        for bad in ('{"titel":"a","titel":"b","forklaring":"c"}', '{"titel":NaN,"forklaring":"c"}',
+                    '{"titel":Infinity,"forklaring":1}', '["titel","forklaring"]'):
+            self.assertFalse(check_response(bad, keys)[0]["passed"], bad)
+        self.assertTrue(check_response('{"titel":"a","forklaring":"b"}', keys)[0]["passed"])
 
     def test_identical_models_pass_and_a_lost_check_fails_with_the_case_named(self):
         good = self.all_correct()
@@ -134,15 +154,44 @@ class EvalSetTests(unittest.TestCase):
             (lambda c: c.update(cases_sha256="0" * 64), "other case bytes"),
             (lambda c: c.update(status="failed"), "status"),
             (lambda c: c.update(candidate=c["baseline"]), "two different"),
-            (lambda c: c["results"][0]["models"].pop(c["candidate"]), "lacks comparable"),
-            (lambda c: c["results"][0]["models"][c["candidate"]]["checks"][0].update(passed="yes"), "lacks comparable"),
+            (lambda c: c["results"][0]["models"].pop(c["candidate"]), "lacks a recorded response"),
+            (lambda c: c["results"][0]["models"].update({c["candidate"]: "x"}), "lacks a recorded response"),
+            (lambda c: c["results"][0].update(models=[]), "lacks a recorded response"),
             (lambda c: c.update(results=[]), "no results"),
+            (lambda c: c.update(results=["x"]), "malformed"),
+            (lambda c: c["results"][0].update(id=["x"]), "non-text"),
+            (lambda c: c["results"].pop(), "exactly once"),
+            (lambda c: c["results"].append(c["results"][0]), "exactly once"),
+            (lambda c: c["results"][0].update(category="review"), "another category"),
         ):
             mutated = json.loads(json.dumps(comparison))
             mutate(mutated)
             verdict = judge(mutated, self.manifest)
             self.assertEqual(verdict["verdict"], "NOT_COMPARABLE", needle)
             self.assertIn(needle, verdict["reasons"][0])
+
+    def test_recorded_check_results_are_never_trusted(self):
+        good = self.all_correct()
+        worse = dict(good)
+        worse[next(c["prompt"] for c in self.cases if c["id"] == "tal-90")] = "nitti"
+        comparison = self.run_comparison(good, worse, "forged")
+        for row in comparison["results"]:
+            for entry in row["models"].values():
+                for check in entry["checks"]:
+                    check["passed"] = True            # forged: everything passed
+                    check["value"] = "nitti"          # and the facit rewritten
+        verdict = judge(comparison, self.manifest)
+        self.assertEqual(verdict["verdict"], "FAIL", "recomputed from the responses with the pinned checks")
+        self.assertEqual([r["id"] for r in verdict["regressed_cases"]], ["tal-90"])
+        # And the other way: forged results for the baseline are ignored too.
+        comparison = self.run_comparison(worse, good, "forged-base")
+        for row in comparison["results"]:
+            for name, entry in row["models"].items():
+                for check in entry["checks"]:
+                    check["passed"] = name == comparison["baseline"]
+        verdict = judge(comparison, self.manifest)
+        self.assertEqual(verdict["verdict"], "PASS")
+        self.assertEqual([r["id"] for r in verdict["improved_cases"]], ["tal-90"])
 
     def test_floor_and_tolerance_come_from_the_manifest(self):
         good = self.all_correct()
@@ -185,7 +234,13 @@ class EvalSetTests(unittest.TestCase):
         broken = self.tmp / "broken.json"
         broken.write_text(json.dumps({"format": "languagerig-comparison/v1", "status": "running"}), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(main(["gate", str(MANIFEST), str(broken)]), 1)
+            self.assertEqual(main(["gate", str(MANIFEST), str(broken)]), 3, "NOT_COMPARABLE is exit 3")
+        good2 = dict(good)
+        good2[next(c["prompt"] for c in self.cases if c["id"] == "tal-50")] = "femti"
+        self.run_comparison(good, good2, "cli-fail")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["gate", str(MANIFEST), str(self.tmp / "cli-fail" / "comparison.json")]), 1,
+                             "FAIL is exit 1")
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["gate", str(MANIFEST), str(self.tmp / "missing.json")]), 2)
 

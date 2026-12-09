@@ -68,8 +68,14 @@ ny version.
 ~~~
 
 `gate` giver `PASS`, `FAIL` (med hver regredieret case navngivet) eller
-`NOT_COMPARABLE` (andre case-bytes, ufuldstændig kørsel). Exit-koden er 0
-eller 1. Tærsklerne er **ikke kalibreret**: v1 kræver kun, at ingen kontrol,
+`NOT_COMPARABLE`: andre case-bytes, en case der mangler, er dobbelt eller har
+skiftet kategori, eller en ufuldstændig eller fejlformet kørsel. Exit-koderne er
+0 for PASS, 1 for FAIL, 3 for NOT_COMPARABLE og 2 for ulæseligt input. Gaten
+genberegner hver kontrol ud fra de gemte svar med sættets egne definitioner og
+stoler aldrig på kørslens egne resultater. `one_of` bruges til sproglig
+korrekthed og tåler NFC, store og små bogstaver, mellemrum og ét afsluttende
+punktum eller udråbstegn. Formatkrav kontrolleres med `exact`. `json_keys`
+afviser dublerede nøgler og NaN/Infinity. Tærsklerne er **ikke kalibreret**: v1 kræver kun, at ingen kontrol,
 baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, når
 en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
 påstår aldrig bedre dansk.

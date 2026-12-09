@@ -8,8 +8,12 @@ The verdict is one of:
 
 - ``PASS``: no regression beyond the manifest's limits;
 - ``FAIL``: a regression beyond them, with every regressed case named;
-- ``NOT_COMPARABLE``: the comparison is not of this case set (other bytes),
-  did not complete, or does not carry what the gate needs.
+- ``NOT_COMPARABLE``: the comparison is not of this case set (other bytes,
+  missing/duplicate/re-categorised cases), did not complete, or is malformed.
+
+CLI exit codes: 0 PASS, 1 FAIL, 3 NOT_COMPARABLE, 2 unreadable input.
+Check results are recomputed from the recorded responses; the comparison's own
+results are never trusted.
 
 The gate is about the deterministic checks only. It never claims better
 Danish: free-form cases stay for human review, and the manifest says whether
@@ -23,6 +27,7 @@ import json
 from pathlib import Path
 
 from .core import LanguageRigError, file_digest
+from .evaluate import check_response
 
 MANIFEST_FORMAT = "languagerig-eval-set/v1"
 VERDICT_FORMAT = "languagerig-regression-verdict/v1"
@@ -63,20 +68,28 @@ def verify_cases(manifest: dict, manifest_path: Path) -> Path:
     return cases
 
 
-def _checks(row: dict, model: str) -> list[bool] | None:
-    entry = row.get("models", {}).get(model)
-    if not isinstance(entry, dict) or not isinstance(entry.get("checks"), list):
-        return None
-    out = []
-    for check in entry["checks"]:
-        if not isinstance(check, dict) or not isinstance(check.get("passed"), bool):
-            return None
-        out.append(check["passed"])
-    return out
+def load_cases(path: Path) -> list[dict]:
+    try:
+        cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise LanguageRigError(f"Cannot read pinned cases: {exc}") from exc
+    return cases
 
 
-def judge(comparison: dict, manifest: dict) -> dict:
-    """A verdict from a completed comparison and the pinned manifest. Pure."""
+def _response(row: dict, model: str) -> str | None:
+    models = row.get("models")
+    entry = models.get(model) if isinstance(models, dict) else None
+    value = entry.get("response") if isinstance(entry, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def judge(comparison: dict, manifest: dict, cases: list[dict]) -> dict:
+    """A verdict from a completed comparison, the pinned manifest and its cases. Pure.
+
+    The comparison's own check results are never trusted (#11 review P2.1): every
+    case of the pinned set must be present exactly once, with its category, and
+    each check is recomputed from the recorded response with the set's definition.
+    """
     verdict = {"format": VERDICT_FORMAT, "eval_set": manifest["name"], "eval_version": manifest["version"],
                "calibrated": manifest["thresholds"]["calibrated"], "thresholds": manifest["thresholds"],
                "quality_claim": "none: automatic checks only; free-form cases need human review"}
@@ -96,15 +109,29 @@ def judge(comparison: dict, manifest: dict) -> dict:
     rows = comparison.get("results")
     if not isinstance(rows, list) or not rows:
         return not_comparable("comparison has no results")
+    if not all(isinstance(r, dict) for r in rows):
+        return not_comparable("comparison results are malformed")
+    ids = [r.get("id") for r in rows]
+    if not all(isinstance(i, str) for i in ids):
+        return not_comparable("comparison results carry non-text case ids")
+    expected = {c["id"]: c for c in cases}
+    if len(ids) != len(set(ids)) or set(ids) != set(expected):
+        missing = sorted(set(expected) - set(ids))
+        return not_comparable(f"results do not cover the pinned set exactly once (missing: {missing[:5]})")
 
     totals = {baseline: [0, 0], candidate: [0, 0]}
     per_category: dict[str, dict[str, int]] = {}
     regressed, improved = [], []
     for row in rows:
-        b, c = _checks(row, baseline), _checks(row, candidate)
-        if b is None or c is None or len(b) != len(c):
-            return not_comparable(f"case {row.get('id')!r} lacks comparable check results")
-        cat = row.get("category") if isinstance(row.get("category"), str) else "unspecified"
+        case = expected[row["id"]]
+        if row.get("category", "unspecified") != case.get("category", "unspecified"):
+            return not_comparable(f"case {row['id']!r} has another category than the pinned set")
+        rb, rc = _response(row, baseline), _response(row, candidate)
+        if rb is None or rc is None:
+            return not_comparable(f"case {row['id']!r} lacks a recorded response")
+        b = [c["passed"] for c in check_response(rb, case.get("checks", []))]
+        c = [c["passed"] for c in check_response(rc, case.get("checks", []))]
+        cat = case.get("category", "unspecified")
         bucket = per_category.setdefault(cat, {"baseline": 0, "candidate": 0, "total": 0})
         for name, values in ((baseline, b), (candidate, c)):
             totals[name][0] += sum(values)
@@ -147,11 +174,10 @@ def judge(comparison: dict, manifest: dict) -> dict:
 
 def gate(manifest_path: Path, comparison_path: Path) -> dict:
     manifest = load_manifest(manifest_path)
-    verify_cases(manifest, manifest_path)
     try:
         comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise LanguageRigError(f"Cannot read comparison: {exc}") from exc
-    result = judge(comparison, manifest)
+    result = judge(comparison, manifest, load_cases(verify_cases(manifest, manifest_path)))
     result["comparison_sha256"] = hashlib.sha256(comparison_path.read_bytes()).hexdigest()
     return result
