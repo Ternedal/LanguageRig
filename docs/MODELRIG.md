@@ -52,6 +52,28 @@ Ollama har registreret kandidaten. En afsluttet comparison betyder, at
 de forventede modelsvar er modtaget og gemt. Disse tilstande dokumenterer
 ikke i sig selv bedre dansk, faglig korrekthed eller fungerende værktøjskald.
 
+### Versioneret dansk evalueringssæt og regressionsgate
+
+`evals/danish-core-v1.jsonl` er 37 cases: 35 med én deterministisk kontrol og 2
+fritekst-cases til menneskelig vurdering. Kontrollerne dækker instruktion,
+retskrivning, bøjning (flertal, bestemt form, køn, datid, gradbøjning),
+talord (halvtreds/halvfjerds/halvfems), datoer, tekstgrundlag, inklusive "ved
+ikke" når teksten ikke svarer, samt format. `evals/danish-core-v1.manifest.json`
+binder filens sha256 og tærsklerne. Ændres en case eller en tærskel, er det en
+ny version.
+
+~~~powershell
+& .\.venv\Scripts\languagerig.exe evaluate evals\danish-core-v1.jsonl .\data\eval\run1 --baseline <baseline> --candidate <kandidat>
+& .\.venv\Scripts\languagerig.exe gate evals\danish-core-v1.manifest.json .\data\eval\run1\comparison.json
+~~~
+
+`gate` giver `PASS`, `FAIL` (med hver regredieret case navngivet) eller
+`NOT_COMPARABLE` (andre case-bytes, ufuldstændig kørsel). Exit-koden er 0
+eller 1. Tærsklerne er **ikke kalibreret**: v1 kræver kun, at ingen kontrol,
+baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, når
+en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
+påstår aldrig bedre dansk.
+
 GPU-træning, GGUF-konvertering, modelkvalitet og klientadfærd afprøves på
 riggen. Den direkte sammenligning bruger ikke ModelRigs RAG; en separat
 RAG-måling skal give baseline og kandidat samme dokumentadgang.

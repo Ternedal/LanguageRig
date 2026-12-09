@@ -11,6 +11,12 @@ from .corpus import verify_dataset
 from .integrate import request_json, validate_url
 
 
+def normalize_answer(text: str) -> str:
+    """Case, outer whitespace and one trailing full stop or exclamation mark do not count."""
+    value = " ".join(text.split()).casefold()
+    return value[:-1].rstrip() if value.endswith((".", "!")) else value
+
+
 def check_response(response: str, checks: list[dict]) -> list[dict]:
     result = []
     for check in checks:
@@ -18,6 +24,8 @@ def check_response(response: str, checks: list[dict]) -> list[dict]:
         value = check["value"]
         if kind == "exact":
             passed = response.strip() == value
+        elif kind == "one_of":
+            passed = normalize_answer(response) in {normalize_answer(v) for v in value}
         elif kind == "contains":
             passed = value.casefold() in response.casefold()
         elif kind == "json_keys":
@@ -50,11 +58,14 @@ def evaluate(cases_path: Path, target: Path, *, url: str, baseline: str,
             raise LanguageRigError("Evaluation cases need unique IDs and non-empty prompts.")
         ids.add(case["id"])
         for check in case.get("checks", []):
-            if not isinstance(check, dict) or check.get("kind") not in ("exact", "contains", "json_keys"):
+            if not isinstance(check, dict) or check.get("kind") not in ("exact", "contains", "json_keys", "one_of"):
                 raise LanguageRigError("Unsupported response check.")
             value = check.get("value")
+            listed = check["kind"] in ("json_keys", "one_of")
             if (check["kind"] == "json_keys" and (not isinstance(value, list) or not all(isinstance(v, str) for v in value))
-                    or check["kind"] != "json_keys" and (not isinstance(value, str) or not value)):
+                    or check["kind"] == "one_of" and (not isinstance(value, list) or not value
+                                                      or not all(isinstance(v, str) and v.strip() for v in value))
+                    or not listed and (not isinstance(value, str) or not value)):
                 raise LanguageRigError("Invalid response check value.")
         if case.get("source_ids"):
             if not manifest or any(manifest["split_by_source"].get(s) != "test" for s in case["source_ids"]):
