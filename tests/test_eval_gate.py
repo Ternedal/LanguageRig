@@ -170,6 +170,7 @@ class EvalSetTests(unittest.TestCase):
             (lambda c: c.update(candidate=c["baseline"]), "two different"),
             (lambda c: c.update(baseline=""), "non-empty"),
             (lambda c: c.update(baseline="  "), "non-empty"),
+            (lambda c: c.update(candidate=" "), "non-empty"),
             (lambda c: c.pop("model_digests"), "digest for both"),
             (lambda c: c["model_digests"].update({c["candidate"]: ""}), "digest for both"),
             (lambda c: c["model_digests"].update({c["candidate"]: c["model_digests"][c["baseline"]]}), "same digest"),
