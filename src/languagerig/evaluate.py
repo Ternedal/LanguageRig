@@ -4,11 +4,36 @@ from __future__ import annotations
 import html
 import json
 import time
+import unicodedata
 from pathlib import Path
 
 from .core import LanguageRigError, file_digest, jsonl, now, write_json
 from .corpus import verify_dataset
 from .integrate import request_json, validate_url
+
+
+def normalize_answer(text: str) -> str:
+    """NFC, case, outer whitespace and one trailing full stop or exclamation mark do not count."""
+    value = " ".join(unicodedata.normalize("NFC", text).split()).casefold()
+    return value[:-1].rstrip() if value.endswith((".", "!")) else value
+
+
+def strict_json_object(text: str) -> dict | None:
+    """A JSON object with unique keys and no NaN/Infinity, or None (#11 review P2.3)."""
+    def pairs(items):
+        keys = [k for k, _ in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate key")
+        return dict(items)
+
+    def no_constant(name):
+        raise ValueError(f"non-JSON constant {name}")
+
+    try:
+        value = json.loads(text, object_pairs_hook=pairs, parse_constant=no_constant)
+    except (ValueError, TypeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def check_response(response: str, checks: list[dict]) -> list[dict]:
@@ -18,14 +43,13 @@ def check_response(response: str, checks: list[dict]) -> list[dict]:
         value = check["value"]
         if kind == "exact":
             passed = response.strip() == value
+        elif kind == "one_of":
+            passed = normalize_answer(response) in {normalize_answer(v) for v in value}
         elif kind == "contains":
             passed = value.casefold() in response.casefold()
         elif kind == "json_keys":
-            try:
-                parsed = json.loads(response)
-                passed = isinstance(parsed, dict) and set(parsed) == set(value)
-            except json.JSONDecodeError:
-                passed = False
+            parsed = strict_json_object(response)
+            passed = parsed is not None and set(parsed) == set(value)
         else:
             raise LanguageRigError("Unknown response check.")
         result.append({**check, "passed": passed})
@@ -50,11 +74,14 @@ def evaluate(cases_path: Path, target: Path, *, url: str, baseline: str,
             raise LanguageRigError("Evaluation cases need unique IDs and non-empty prompts.")
         ids.add(case["id"])
         for check in case.get("checks", []):
-            if not isinstance(check, dict) or check.get("kind") not in ("exact", "contains", "json_keys"):
+            if not isinstance(check, dict) or check.get("kind") not in ("exact", "contains", "json_keys", "one_of"):
                 raise LanguageRigError("Unsupported response check.")
             value = check.get("value")
+            listed = check["kind"] in ("json_keys", "one_of")
             if (check["kind"] == "json_keys" and (not isinstance(value, list) or not all(isinstance(v, str) for v in value))
-                    or check["kind"] != "json_keys" and (not isinstance(value, str) or not value)):
+                    or check["kind"] == "one_of" and (not isinstance(value, list) or not value
+                                                      or not all(isinstance(v, str) and v.strip() for v in value))
+                    or not listed and (not isinstance(value, str) or not value)):
                 raise LanguageRigError("Invalid response check value.")
         if case.get("source_ids"):
             if not manifest or any(manifest["split_by_source"].get(s) != "test" for s in case["source_ids"]):

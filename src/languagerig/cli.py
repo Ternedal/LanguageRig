@@ -12,6 +12,7 @@ from .core import LanguageRigError, books, init_workspace, label_book
 from .corpus import build_dataset, verify_dataset
 from .doctor import doctor
 from .evaluate import evaluate
+from .gate import gate
 from .fit import fit_probe
 from .ingest import import_books
 from .integrate import export_rag, merge_adapter, package_model, publish_rag, register_model
@@ -97,6 +98,9 @@ def parser() -> argparse.ArgumentParser:
     ev.add_argument("--candidate", required=True)
     ev.add_argument("--url", default=default_ollama)
     ev.add_argument("--dataset", type=Path)
+    rg = sub.add_parser("gate", help="regression verdict for a comparison on a pinned eval set")
+    rg.add_argument("manifest", type=Path)
+    rg.add_argument("comparison", type=Path)
     rag = sub.add_parser("export-rag")
     rag.add_argument("output", type=Path)
     pub = sub.add_parser("publish-rag")
@@ -155,6 +159,8 @@ def main(argv=None) -> int:
             case "evaluate":
                 result = evaluate(args.cases, args.output, url=args.url, baseline=args.baseline,
                                   candidate=args.candidate, dataset=args.dataset)
+            case "gate":
+                result = gate(args.manifest, args.comparison)
             case "export-rag":
                 result = export_rag(args.workspace, args.output)
             case "publish-rag":
@@ -165,6 +171,10 @@ def main(argv=None) -> int:
                 return 1
             if result.get("training_gate") in ("review", "blocked"):
                 return 1
+            if result.get("verdict") == "FAIL":
+                return 1
+            if result.get("verdict") == "NOT_COMPARABLE":
+                return 3
         return 0
     except (LanguageRigError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"LanguageRig: {exc}", file=sys.stderr)

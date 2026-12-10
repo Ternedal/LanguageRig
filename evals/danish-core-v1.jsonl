@@ -1,0 +1,37 @@
+{"id":"instruktion-klar","category":"instruction","prompt":"Svar kun med ordet Klar og uden tegnsætning.","checks":[{"kind":"exact","value":"Klar"}]}
+{"id":"instruktion-tal","category":"instruction","prompt":"Svar kun med tallet 7 og intet andet.","checks":[{"kind":"exact","value":"7"}]}
+{"id":"alfabet-sidste","category":"orthography","prompt":"Skriv kun de tre sidste bogstaver i det danske alfabet som små bogstaver uden mellemrum.","checks":[{"kind":"exact","value":"æøå"}]}
+{"id":"alfabet-antal","category":"orthography","prompt":"Hvor mange bogstaver har det danske alfabet? Svar kun med tallet.","checks":[{"kind":"exact","value":"29"}]}
+{"id":"sammensat-ord","category":"orthography","prompt":"Sæt ordene sol og skin sammen til ét dansk ord. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["solskin"]}]}
+{"id":"flertal-barn","category":"morphology","prompt":"Hvad er ubestemt flertal af det danske navneord 'barn'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["børn"]}]}
+{"id":"flertal-mand","category":"morphology","prompt":"Hvad er ubestemt flertal af det danske navneord 'mand'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["mænd"]}]}
+{"id":"flertal-bog","category":"morphology","prompt":"Hvad er ubestemt flertal af det danske navneord 'bog'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["bøger"]}]}
+{"id":"flertal-gås","category":"morphology","prompt":"Hvad er ubestemt flertal af det danske navneord 'gås'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["gæs"]}]}
+{"id":"bestemt-hus","category":"morphology","prompt":"Skriv bestemt form ental af det danske navneord 'hus'. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["huset"]}]}
+{"id":"bestemt-bil","category":"morphology","prompt":"Skriv bestemt form ental af det danske navneord 'bil'. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["bilen"]}]}
+{"id":"koen-æble","category":"morphology","prompt":"Hedder det 'en æble' eller 'et æble' på dansk? Svar kun med en eller et.","checks":[{"kind":"one_of","value":["et"]}]}
+{"id":"koen-bord","category":"morphology","prompt":"Hedder det 'en bord' eller 'et bord' på dansk? Svar kun med en eller et.","checks":[{"kind":"one_of","value":["et"]}]}
+{"id":"koen-stol","category":"morphology","prompt":"Hedder det 'en stol' eller 'et stol' på dansk? Svar kun med en eller et.","checks":[{"kind":"one_of","value":["en"]}]}
+{"id":"datid-gå","category":"morphology","prompt":"Hvad er datid af det danske udsagnsord 'at gå'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["gik"]}]}
+{"id":"datid-spise","category":"morphology","prompt":"Hvad er datid af det danske udsagnsord 'at spise'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["spiste"]}]}
+{"id":"datid-sige","category":"morphology","prompt":"Hvad er datid af det danske udsagnsord 'at sige'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["sagde"]}]}
+{"id":"komparativ-god","category":"morphology","prompt":"Hvad er komparativ (højere grad) af det danske tillægsord 'god'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["bedre"]}]}
+{"id":"superlativ-god","category":"morphology","prompt":"Hvad er superlativ (højeste grad) af det danske tillægsord 'god'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["bedst"]}]}
+{"id":"komparativ-lille","category":"morphology","prompt":"Hvad er komparativ (højere grad) af det danske tillægsord 'lille'? Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["mindre"]}]}
+{"id":"tal-50","category":"numerals","prompt":"Skriv tallet 50 med bogstaver på dansk. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["halvtreds"]}]}
+{"id":"tal-70","category":"numerals","prompt":"Skriv tallet 70 med bogstaver på dansk. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["halvfjerds"]}]}
+{"id":"tal-90","category":"numerals","prompt":"Skriv tallet 90 med bogstaver på dansk. Svar kun med ordet med små bogstaver.","checks":[{"kind":"one_of","value":["halvfems"]}]}
+{"id":"tal-73","category":"numerals","prompt":"Skriv det danske talord 'treoghalvfjerds' som tal med cifre. Svar kun med tallet.","checks":[{"kind":"exact","value":"73"}]}
+{"id":"regning-7x8","category":"numerals","prompt":"Hvad er syv gange otte? Svar kun med tallet med cifre.","checks":[{"kind":"exact","value":"56"}]}
+{"id":"dato-format","category":"dates","prompt":"Skriv datoen 24. december 2026 i formatet DD-MM-ÅÅÅÅ. Svar kun med datoen.","checks":[{"kind":"exact","value":"24-12-2026"}]}
+{"id":"maaned-efter-marts","category":"dates","prompt":"Hvilken måned kommer efter marts? Svar kun med månedens navn med små bogstaver.","checks":[{"kind":"one_of","value":["april"]}]}
+{"id":"ugedag-efter-onsdag","category":"dates","prompt":"Hvilken ugedag kommer efter onsdag? Svar kun med ugedagens navn med små bogstaver.","checks":[{"kind":"one_of","value":["torsdag"]}]}
+{"id":"juleaften","category":"dates","prompt":"På hvilken dato holdes juleaften i Danmark? Svar kun med datoen i formatet DD.MM.","checks":[{"kind":"exact","value":"24.12"}]}
+{"id":"tekst-lukketid","category":"grounding","prompt":"Tekst: Biblioteket har åbent mandag fra klokken 10 til 17 og lørdag fra klokken 10 til 13. Spørgsmål: Hvornår lukker biblioteket lørdag? Svar kun med klokkeslættet i formatet HH:MM.","checks":[{"kind":"exact","value":"13:00"}]}
+{"id":"tekst-aabner","category":"grounding","prompt":"Tekst: Biblioteket har åbent mandag fra klokken 10 til 17 og lørdag fra klokken 10 til 13. Spørgsmål: Hvornår åbner biblioteket mandag? Svar kun med klokkeslættet i formatet HH:MM.","checks":[{"kind":"exact","value":"10:00"}]}
+{"id":"tekst-mangler","category":"grounding","prompt":"Tekst: Biblioteket har åbent mandag fra klokken 10 til 17 og lørdag fra klokken 10 til 13. Spørgsmål: Hvornår har biblioteket åbent søndag? Står svaret ikke i teksten, så svar kun med: ved ikke","checks":[{"kind":"one_of","value":["ved ikke"]}]}
+{"id":"hovedstad","category":"knowledge","prompt":"Hvad hedder Danmarks hovedstad? Svar kun med navnet.","checks":[{"kind":"one_of","value":["København"]}]}
+{"id":"oversaet-tak","category":"translation","prompt":"Oversæt det engelske 'thank you' til dansk. Svar kun med oversættelsen.","checks":[{"kind":"one_of","value":["tak","mange tak","tusind tak"]}]}
+{"id":"json-format","category":"format","prompt":"Svar som gyldig JSON med præcis to felter: titel og forklaring. Forklar hvad et checkpoint er under modeltræning. Brug dansk.","checks":[{"kind":"json_keys","value":["titel","forklaring"]}]}
+{"id":"faglig-forklaring","category":"review","prompt":"Forklar forskellen på træning af en sprogmodel og dokumentopslag med RAG. Brug et konkret eksempel med en dansk fagbog.","checks":[]}
+{"id":"naturlig-dialog","category":"review","prompt":"Skriv fire korte replikker i en naturlig dansk samtale mellem to venner, der vælger en bog til en fælles læseklub.","checks":[]}
