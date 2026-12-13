@@ -228,6 +228,8 @@ languagerig evaluate examples/basic-cases.jsonl data/evaluation/pilot \
 
 comparison.json gemmer modeldigests, svar, simple formatkontroller og varighed.
 comparison.html viser svar side om side til menneskelig vurdering.
+Siden bruger Kalivs farveroller for det mørke tema (bund, flade, kant og tekst),
+skrevet af fra ModelRigs tokenfil; tests/test_report_palette.py holder hele siden.
 Bogafledte spørgsmål skal angive source_ids fra testsplit.
 Eksempelsættet er kun generelle danske screeningsopgaver; supplér det med
 kontrollerede fagspørgsmål fra de reserverede bøger.

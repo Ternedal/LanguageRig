@@ -138,15 +138,30 @@ def evaluate(cases_path: Path, target: Path, *, url: str, baseline: str,
         raise
 
 
+# The report's four colours are Kaliv's roles for the dark theme, copied from
+# ModelRig's assets/design/kaliv-ui-guide/kaliv-ui-tokens.json under the names
+# its generator gives them (ModelRig DDR-002, B2 step 1). The stylesheet below
+# takes every colour from these and declares none of its own;
+# tests/test_report_palette.py holds the whole rendered page.
+KALIV_ROLES = {
+    "--kaliv-canvas": "#0B0A09",
+    "--kaliv-surface": "#171411",
+    "--kaliv-border": "#2A2521",
+    "--kaliv-text": "#F3EFE6",
+}
+
+
 def render_comparison(report: dict, path: Path) -> None:
     esc = lambda value: html.escape(str(value), quote=True)
+    roles = ";".join(f"{name}:{value}" for name, value in KALIV_ROLES.items())
     parts = ['<!doctype html><html lang="da"><meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width,initial-scale=1">',
              '<title>LanguageRig · sammenligning</title><style>',
-             'body{font:16px system-ui;background:#11151b;color:#ecedf1;max-width:1100px;margin:40px auto;padding:20px}',
-             'section{border-top:1px solid #45505c;margin-top:30px;padding-top:16px}',
+             ':root{' + roles + '}',
+             'body{font:16px system-ui;background:var(--kaliv-canvas);color:var(--kaliv-text);max-width:1100px;margin:40px auto;padding:20px}',
+             'section{border-top:1px solid var(--kaliv-border);margin-top:30px;padding-top:16px}',
              '.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}',
-             'pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#1c232d;padding:18px;border-radius:8px}',
+             'pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--kaliv-surface);padding:18px;border-radius:8px}',
              '@media(max-width:650px){.answers{grid-template-columns:1fr}}</style>',
              '<h1>LanguageRig · sammenligning</h1>',
              '<p>Vurder dansk, faglig korrekthed og instruktioner. Automatiske formatkontroller er ikke en samlet kvalitetsdom.</p>']
