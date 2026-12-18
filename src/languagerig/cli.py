@@ -13,6 +13,7 @@ from .corpus import build_dataset, verify_dataset
 from .doctor import doctor
 from .evaluate import evaluate
 from .gate import gate
+from .history import default_ledger, record as record_history, show as show_history
 from .fit import fit_probe
 from .ingest import import_books
 from .integrate import export_rag, merge_adapter, package_model, publish_rag, register_model
@@ -101,6 +102,14 @@ def parser() -> argparse.ArgumentParser:
     rg = sub.add_parser("gate", help="regression verdict for a comparison on a pinned eval set")
     rg.add_argument("manifest", type=Path)
     rg.add_argument("comparison", type=Path)
+    hist = sub.add_parser("history", help="append-only, hash-chained ledger of gate verdicts over time")
+    hsub = hist.add_subparsers(dest="history_command", required=True)
+    hrec = hsub.add_parser("record", help="recompute the gate verdict and append it once")
+    hrec.add_argument("manifest", type=Path)
+    hrec.add_argument("comparison", type=Path)
+    hrec.add_argument("--ledger", type=Path, help="default: <workspace>/eval/quality-history.jsonl")
+    hshow = hsub.add_parser("show", help="verify the chain and list the verdicts, oldest first")
+    hshow.add_argument("--ledger", type=Path, help="default: <workspace>/eval/quality-history.jsonl")
     rag = sub.add_parser("export-rag")
     rag.add_argument("output", type=Path)
     pub = sub.add_parser("publish-rag")
@@ -161,6 +170,12 @@ def main(argv=None) -> int:
                                   candidate=args.candidate, dataset=args.dataset)
             case "gate":
                 result = gate(args.manifest, args.comparison)
+            case "history":
+                ledger = args.ledger or default_ledger(args.workspace)
+                if args.history_command == "record":
+                    result = record_history(args.manifest, args.comparison, ledger)
+                else:
+                    result = show_history(ledger)
             case "export-rag":
                 result = export_rag(args.workspace, args.output)
             case "publish-rag":

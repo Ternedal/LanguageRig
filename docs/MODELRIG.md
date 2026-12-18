@@ -80,6 +80,29 @@ baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, 
 en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
 påstår aldrig bedre dansk.
 
+### Kvalitetshistorik over tid
+
+Hver gate-dom kan føres ind i en lokal, kun-tilføj-historik, så kvaliteten af
+successive modelversioner på samme fastlåste sæt kan læses som en serie:
+
+~~~powershell
+& .\.venv\Scripts\languagerig.exe history record evals\danish-core-v1.manifest.json .\data\eval\run1\comparison.json
+& .\.venv\Scripts\languagerig.exe history show
+~~~
+
+`record` tager aldrig en dom som input: den genberegner dommen med gaten ud fra
+comparison-filen og manifestet og føjer den til `data\eval\quality-history.jsonl`.
+Det gælder også `FAIL` og `NOT_COMPARABLE`. Exit 0 betyder, at dommen er ført ind;
+selve dommen står i posten. Samme comparison på samme manifest føres kun ind én
+gang. Hver linje har `seq` og `prev_sha256` (SHA-256 af forrige linjes bytes).
+Både `record` og `show` verificerer hele kæden først og afviser en redigeret,
+omordnet, afkortet eller fremmed historik med exit 2; `record` skriver så intet.
+Kun én skriver ad gangen (OS-lås på filen). Kæden opdager utilsigtede ændringer
+af alle linjer undtagen den sidste; den sidste dækkes ved at sammenligne
+`tip_sha256` med en værdi gemt andetsteds. Den beskytter ikke mod en, der har
+skriveadgang og omskriver hele filen. Historikken påstår ikke bedre dansk ud
+over gatens automatiske kontroller.
+
 GPU-træning, GGUF-konvertering, modelkvalitet og klientadfærd afprøves på
 riggen. Den direkte sammenligning bruger ikke ModelRigs RAG; en separat
 RAG-måling skal give baseline og kandidat samme dokumentadgang.
