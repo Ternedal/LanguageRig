@@ -97,7 +97,8 @@ dommen og de gemte SHA-256-værdier for manifest og comparison stammer fra de sa
 bytes. Exit 0 betyder, at dommen er ført ind; selve dommen står i posten. Samme
 comparison på samme manifest føres kun ind én gang. Hver linje har `seq` og
 `prev_sha256` (SHA-256 af forrige linjes bytes) og skal følge postens skema
-(felter og typer). Både `record` og `show` verificerer hele historikken mod kæden
+(felter og typer), og tallene i en post skal passe sammen, sådan som gaten laver
+dem (kategorier summer til totaler, pass rate = beståede/total, FAIL har grunde). Både `record` og `show` verificerer hele historikken mod kæden
 og skemaet først; en historik, der fejler, afvises med exit 2, og `record` skriver
 så intet. Kun én skriver ad gangen (OS-lås på filen). Ud over historikfilen
 opretter `record` kun dens mappe.
