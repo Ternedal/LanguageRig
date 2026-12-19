@@ -26,7 +26,8 @@ Integrity contract (what verification does and does not show):
 1. A change to any entry that is followed by another entry (edit, insertion,
    removal, reordering) breaks the chain and is refused.
 2. A change to the LAST entry is refused only if it breaks the schema or cuts the
-   line; a schema-valid change (for example its verdict from PASS to FAIL) passes,
+   line; a schema-valid change (for example its verdict from FAIL to PASS with its
+   reasons emptied) passes,
    because no later entry binds its hash. Only comparing ``tip_sha256`` with a
    value kept elsewhere shows it.
 3. Removing one or more complete entries at the end, or emptying the file, passes:
@@ -74,8 +75,11 @@ def _is_int(value: object) -> bool:
     return type(value) is int
 
 
-def _is_str_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+def _is_str_list(value: object, *, nonblank: bool = False) -> bool:
+    """A list of texts. Case ids follow the producer: judge() accepts any text id
+    that matches the pinned set (also empty or blank), so they may not be stricter
+    here. Reasons are always written by judge() and are never blank."""
+    return isinstance(value, list) and all(isinstance(v, str) and (v.strip() or not nonblank) for v in value)
 
 
 def _schema_error(e: dict) -> str | None:
@@ -93,7 +97,9 @@ def _schema_error(e: dict) -> str | None:
             return f"{key} is not a non-empty text"
     if not isinstance(e["calibrated"], bool):
         return "calibrated is not true/false"
-    for key in ("reasons", "regressed_case_ids", "improved_case_ids"):
+    if not _is_str_list(e["reasons"], nonblank=True):
+        return "reasons is not a list of non-blank texts"
+    for key in ("regressed_case_ids", "improved_case_ids"):
         if not _is_str_list(e[key]):
             return f"{key} is not a list of texts"
     judged = e["verdict"] in ("PASS", "FAIL")
