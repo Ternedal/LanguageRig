@@ -384,6 +384,47 @@ class QualityHistoryTests(unittest.TestCase):
             show(self.ledger)
         self.assertEqual(self.ledger.read_bytes(), raw)
 
+    def test_a_judged_entry_follows_the_gates_rules_for_names_and_digests(self):
+        """X-V02e (review N11 of #16): the gate calls these NOT_COMPARABLE, so a
+        judged history entry carrying them is not something the gate wrote."""
+        entry = record(MANIFEST, self.fail_cmp, self.ledger)["entry"]
+        base, cand = entry["baseline"], entry["candidate"]
+
+        def with_digests(digests):
+            return dict(entry, model_digests=digests)
+
+        def renamed(new_base):
+            e = json.loads(json.dumps(entry))
+            e["baseline"] = new_base
+            e["model_digests"] = {new_base: e["model_digests"][base], cand: e["model_digests"][cand]}
+            e["passed"] = {new_base: e["passed"][base], cand: e["passed"][cand]}
+            return e
+
+        digest_rule = "model_digests is not exactly a digest for each of the two models"
+        bad = {
+            "blank baseline digest": (with_digests({base: " ", cand: "bbb"}), digest_rule),
+            "blank candidate digest": (with_digests({base: "aaa", cand: "\t"}), digest_rule),
+            "same digest for both models": (with_digests({base: "aaa", cand: "aaa"}),
+                                            "a judged entry has the same digest for both models"),
+            "blank baseline name": (renamed("  "), "a judged entry lacks two different model names"),
+        }
+        for name, (bad_entry, reason) in bad.items():
+            with self.subTest(name):
+                raw = chain([{k: v for k, v in bad_entry.items() if k != "prev_sha256"}])
+                self.ledger.write_bytes(raw)
+                with self.assertRaises(LanguageRigError) as ctx:
+                    show(self.ledger)
+                self.assertIn(reason, str(ctx.exception))
+                self.assertEqual(self.ledger.read_bytes(), raw)
+        # The same inputs are NOT_COMPARABLE at the gate, which is why the history may refuse them.
+        for name, mutate in {
+            "same digest": lambda d: d["model_digests"].update({"cand:1": d["model_digests"]["base:1"]}),
+            "blank digest": lambda d: d["model_digests"].update({"cand:1": "  "}),
+        }.items():
+            with self.subTest(gate=name):
+                cmp = self.copy(self.fail_cmp, f"{name.replace(' ', '_')}.json", mutate)
+                self.assertEqual(gate_module.gate(MANIFEST, cmp)["verdict"], "NOT_COMPARABLE")
+
     def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
         """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
         record(MANIFEST, self.pass_cmp, self.ledger)

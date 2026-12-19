@@ -105,11 +105,16 @@ def _schema_error(e: dict) -> str | None:
     judged = e["verdict"] in ("PASS", "FAIL")
     names = (e["baseline"], e["candidate"])
     if judged:
-        if not all(isinstance(n, str) and n for n in names) or names[0] == names[1]:
+        # Same rules as judge(), so a judged entry is one the gate could have written
+        # (X-V02e, review N11 of #16): non-blank names that differ, and a non-blank
+        # digest for each that differ too (the same digest is the same model twice).
+        if not all(isinstance(n, str) and n.strip() for n in names) or names[0] == names[1]:
             return "a judged entry lacks two different model names"
         d = e["model_digests"]
-        if not isinstance(d, dict) or set(d) != set(names) or not all(isinstance(d[n], str) and d[n] for n in names):
+        if not isinstance(d, dict) or set(d) != set(names) or not all(isinstance(d[n], str) and d[n].strip() for n in names):
             return "model_digests is not exactly a digest for each of the two models"
+        if d[names[0]] == d[names[1]]:
+            return "a judged entry has the same digest for both models"
         rate = e["candidate_pass_rate"]
         if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not 0 <= rate <= 1:
             return "candidate_pass_rate is not within 0..1"
