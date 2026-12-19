@@ -98,7 +98,13 @@ bytes. Exit 0 betyder, at dommen er ført ind; selve dommen står i posten. Samm
 comparison på samme manifest føres kun ind én gang. Hver linje har `seq` og
 `prev_sha256` (SHA-256 af forrige linjes bytes) og skal følge postens skema
 (felter og typer), og tallene i en post skal passe sammen, sådan som gaten laver
-dem (kategorier summer til totaler, pass rate = beståede/total, FAIL har grunde). Både `record` og `show` verificerer hele historikken mod kæden
+dem (kategorier summer til totaler, pass rate = beståede/total, FAIL har grunde). En
+dømt post (`PASS`/`FAIL`) skal også følge gatens regler for modellerne: to forskellige
+modelnavne, der ikke er blanke, og præcis én digest for hver af dem, der ikke er
+blank, og som ikke er ens (ens digest er samme model to gange, som gaten kalder
+`NOT_COMPARABLE`). Historikfiler skrevet før X-V02d (#16), hvor `model_digests` kunne
+rumme flere end de to dømte modeller, afvises derfor; de kunne kun opstå på `main` den
+19.12.2026 mellem #13 og #16 og er aldrig ført på riggen. Både `record` og `show` verificerer hele historikken mod kæden
 og skemaet først; en historik, der fejler, afvises med exit 2, og `record` skriver
 så intet. Kun én skriver ad gangen (OS-lås på filen). Ud over historikfilen
 opretter `record` kun dens mappe.
