@@ -6,16 +6,35 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from languagerig.cli import main
 from languagerig.core import LanguageRigError
 from languagerig.evaluate import evaluate
+import languagerig.gate as gate_module
+import languagerig.history as history_module
 from languagerig.history import GENESIS, _lock, _unlock, default_ledger, record, show
 
 from test_eval_gate import CASES, MANIFEST, correct_answer, ollama
+
+
+def chain(entries: list[dict]) -> bytes:
+    """Serialise entries as a ledger with a valid seq/prev chain, whatever their content."""
+    out, prev = b"", GENESIS
+    for number, entry in enumerate(entries, start=1):
+        entry = dict(entry)
+        entry.setdefault("seq", number)
+        entry["prev_sha256"] = prev
+        line = json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        out += line
+        prev = hashlib.sha256(line).hexdigest()
+    return out
 
 
 def cli(*argv) -> tuple[int, dict | None, str]:
@@ -24,6 +43,13 @@ def cli(*argv) -> tuple[int, dict | None, str]:
         code = main(list(argv))
     text = out.getvalue()
     return code, (json.loads(text) if text.strip() else None), err.getvalue()
+
+
+def show_raw(raw: bytes) -> int:
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "h.jsonl"
+        path.write_bytes(raw)
+        return show(path)["entries"]
 
 
 class QualityHistoryTests(unittest.TestCase):
@@ -162,6 +188,109 @@ class QualityHistoryTests(unittest.TestCase):
         code, _, err = cli("--workspace", str(workspace), "history", "show")
         self.assertEqual(code, 2)
         self.assertIn("line 1", err)
+
+    def test_manifest_digest_is_that_of_the_bytes_the_verdict_was_computed_from(self):
+        evals = self.dir / "evals"
+        shutil.copytree(MANIFEST.parent, evals)
+        manifest = evals / MANIFEST.name
+        original = manifest.read_bytes()
+        real_gate = history_module.gate
+
+        def gate_then_change_manifest(m, c):
+            verdict = real_gate(m, c)
+            manifest.write_bytes(original.replace(b'"name"', b'"name" ', 1))  # other bytes, same meaning
+            return verdict
+        with mock.patch.object(history_module, "gate", gate_then_change_manifest):
+            entry = record(manifest, self.pass_cmp, self.ledger)["entry"]
+        self.assertNotEqual(hashlib.sha256(manifest.read_bytes()).hexdigest(), entry["manifest_sha256"])
+        self.assertEqual(entry["manifest_sha256"], hashlib.sha256(original).hexdigest())
+
+    def test_gate_binds_both_digests_to_the_bytes_it_judged(self):
+        evals = self.dir / "evals"
+        shutil.copytree(MANIFEST.parent, evals)
+        manifest = evals / MANIFEST.name
+        comparison = self.copy(self.pass_cmp, "cmp.json")
+        m0, c0 = manifest.read_bytes(), comparison.read_bytes()
+        real_judge = gate_module.judge
+
+        def judge_while_files_change(*args):
+            manifest.write_bytes(m0 + b"\n")
+            comparison.write_bytes(c0 + b" ")
+            return real_judge(*args)
+        with mock.patch.object(gate_module, "judge", judge_while_files_change):
+            verdict = gate_module.gate(manifest, comparison)
+        self.assertEqual(verdict["manifest_sha256"], hashlib.sha256(m0).hexdigest())
+        self.assertEqual(verdict["comparison_sha256"], hashlib.sha256(c0).hexdigest())
+
+    def test_an_entry_that_breaks_the_schema_is_refused_and_nothing_is_appended(self):
+        record(MANIFEST, self.pass_cmp, self.ledger)
+        good = json.loads(self.ledger.read_bytes().splitlines()[0])
+        nc = dict(good, verdict="NOT_COMPARABLE", baseline=None, candidate=None, model_digests=None,
+                  candidate_pass_rate=None, passed=None, total_checks=None, per_category=None,
+                  regressed_case_ids=[], improved_case_ids=[])
+        self.assertEqual(show_raw(chain([dict(nc, seq=1)])), 1, "a well-formed NOT_COMPARABLE entry is valid")
+        bad = {
+            "model_digests is a list": dict(good, model_digests=["aaa", "bbb"]),
+            "seq is 1.0": dict(good, seq=1.0),
+            "seq is true": dict(good, seq=True),
+            "extra field": dict(good, note="x"),
+            "missing field": {k: v for k, v in good.items() if k != "per_category"},
+            "pass rate above 1": dict(good, candidate_pass_rate=2),
+            "passed names other models": dict(good, passed={"x": 1, "y": 1}),
+            "reasons not texts": dict(good, reasons=[1]),
+            "calibrated is text": dict(good, calibrated="no"),
+            "NOT_COMPARABLE with a candidate": dict(nc, candidate="cand:1"),
+            "NOT_COMPARABLE with cases": dict(nc, regressed_case_ids=["a"]),
+        }
+        for name, entry in bad.items():
+            with self.subTest(name):
+                entry = {k: v for k, v in entry.items() if k not in ("prev_sha256",)}
+                raw = chain([entry])
+                self.ledger.write_bytes(raw)
+                with self.assertRaises(LanguageRigError):
+                    show(self.ledger)
+                with self.assertRaises(LanguageRigError):
+                    record(MANIFEST, self.fail_cmp, self.ledger)
+                self.assertEqual(self.ledger.read_bytes(), raw)
+                code, _, _ = cli("history", "show", "--ledger", str(self.ledger))
+                self.assertEqual(code, 2)
+        line = chain([good]).rstrip(b"\n")
+        for name, raw in {"duplicate key": line[:-1] + b',"seq":1}\n',
+                          "NaN": line.replace(b'"candidate_pass_rate":1.0', b'"candidate_pass_rate":NaN') + b"\n"}.items():
+            with self.subTest(name):
+                if name == "NaN":
+                    self.assertIn(b"NaN", raw)
+                self.ledger.write_bytes(raw)
+                with self.assertRaises(LanguageRigError):
+                    show(self.ledger)
+
+    def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
+        """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
+        record(MANIFEST, self.pass_cmp, self.ledger)
+        record(MANIFEST, self.fail_cmp, self.ledger)
+        tip = show(self.ledger)["tip_sha256"]
+        lines = self.ledger.read_bytes().splitlines(True)
+        self.ledger.write_bytes(lines[0])
+        shorter = show(self.ledger)
+        self.assertEqual(shorter["entries"], 1)
+        self.assertNotEqual(shorter["tip_sha256"], tip, "only a tip kept elsewhere reveals the removal")
+        self.ledger.write_bytes(b"")
+        self.assertEqual(show(self.ledger)["entries"], 0)
+
+    def test_a_writer_in_another_process_is_refused_while_the_ledger_is_locked(self):
+        record(MANIFEST, self.pass_cmp, self.ledger)
+        before = self.ledger.read_bytes()
+        with self.ledger.open("ab+") as holder:
+            _lock(holder)
+            try:
+                child = subprocess.run(
+                    [sys.executable, "-m", "languagerig", "history", "record", str(MANIFEST), str(self.fail_cmp),
+                     "--ledger", str(self.ledger)], capture_output=True, text=True, timeout=60)
+            finally:
+                _unlock(holder)
+        self.assertEqual(child.returncode, 2, child.stderr)
+        self.assertIn("another process", child.stderr)
+        self.assertEqual(self.ledger.read_bytes(), before)
 
     def test_an_empty_or_missing_ledger_is_an_empty_series(self):
         self.assertEqual(show(self.ledger)["entries"], 0)
