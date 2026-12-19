@@ -97,18 +97,27 @@ dommen og de gemte SHA-256-værdier for manifest og comparison stammer fra de sa
 bytes. Exit 0 betyder, at dommen er ført ind; selve dommen står i posten. Samme
 comparison på samme manifest føres kun ind én gang. Hver linje har `seq` og
 `prev_sha256` (SHA-256 af forrige linjes bytes) og skal følge postens skema
-(felter og typer). Både `record` og `show` verificerer hele historikken først og
-afviser med exit 2 en historik med en redigeret, indsat, omordnet eller fjernet
-linje (bortset fra i slutningen), en linje, der er skåret over, eller en post, der
-bryder skemaet; `record` skriver så intet. Kun én skriver ad gangen (OS-lås på
-filen). Ud over historikfilen opretter `record` kun dens mappe.
+(felter og typer). Både `record` og `show` verificerer hele historikken mod kæden
+og skemaet først; en historik, der fejler, afvises med exit 2, og `record` skriver
+så intet. Kun én skriver ad gangen (OS-lås på filen). Ud over historikfilen
+opretter `record` kun dens mappe.
 
-Kæden opdager **ikke**, at en eller flere hele poster er fjernet fra slutningen,
-eller at filen er tømt: et kortere, gyldigt forstykke er selv gyldigt. Det ses kun
-ved at sammenligne `entries` og `tip_sha256` med værdier gemt andetsteds. Kæden
-beskytter heller ikke mod en, der har skriveadgang og omskriver filen. `show`
-tager ingen lås: mens en anden proces skriver, kan den fejle (Windows) eller se en
-halv linje (POSIX); begge meldes som fejl, og et nyt forsøg bagefter lykkes.
+Hvad verifikationen viser, og hvad den ikke viser:
+
+1. En ændring af en post, der efterfølges af en anden post (redigering, indsættelse,
+   fjernelse, omordning), bryder kæden og afvises.
+2. En ændring af den **sidste** post afvises kun, hvis den bryder skemaet eller
+   skærer linjen over. En skemagyldig ændring (fx dommen fra PASS til FAIL)
+   passerer, fordi ingen senere post binder dens hash. Det ses kun ved at
+   sammenligne `tip_sha256` med en værdi gemt andetsteds.
+3. Fjernelse af en eller flere hele poster i slutningen, eller en tømt fil,
+   passerer: et gyldigt forstykke er selv gyldigt. Det ses kun ved at sammenligne
+   `entries` og `tip_sha256` med værdier gemt andetsteds.
+4. En konsistent omskrivning af hele historikken passerer. Kæden er ikke en
+   signatur og beskytter ikke mod en, der har skriveadgang.
+
+`show` tager ingen lås: mens en anden proces skriver, kan den fejle (Windows) eller
+se en halv linje (POSIX); begge meldes som fejl, og et nyt forsøg bagefter lykkes.
 Historikken påstår ikke bedre dansk ud over gatens automatiske kontroller.
 
 GPU-træning, GGUF-konvertering, modelkvalitet og klientadfærd afprøves på

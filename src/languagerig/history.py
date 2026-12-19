@@ -9,26 +9,32 @@ Rules:
 
 - A verdict is never taken as input. ``record`` recomputes it with ``gate`` from
   the comparison file and the pinned manifest, exactly as the ``gate`` command does.
-- The ledger only grows. Each line carries ``prev_sha256``, the SHA-256 of the
-  previous line's bytes, and ``seq``. Before anything is read or appended the whole
-  chain is verified; a broken, reordered or truncated ledger is refused, and
-  ``record`` then writes nothing.
+- ``record`` only appends. Each line carries ``prev_sha256``, the SHA-256 of the
+  previous line's bytes, and ``seq``. Before anything is read or appended the
+  whole ledger is verified against the chain and the entry schema; a ledger that
+  fails is refused, and ``record`` then writes nothing. What that verification can
+  and cannot show is the integrity contract below.
+- No network, no model, no training. Apart from the ledger file, ``record`` only
+  creates its parent directory.
 - The same comparison judged on the same manifest is recorded once; a repeat is
   reported, not appended.
 - One writer at a time: ``record`` holds an OS lock on the ledger file (released by
   the OS if the process dies), and gives up at once if another writer holds it.
-- No network, no model, no training, nothing outside the ledger file is written.
 
-Integrity contract (what the chain does and does not show):
+Integrity contract (what verification does and does not show):
 
-- It detects an edited, inserted, reordered or removed line anywhere but at the
-  end, a line cut off mid-way, and any entry that does not match the schema.
-- It does NOT detect removal of one or more complete entries at the end, or an
-  emptied file: a shorter prefix of a valid ledger is itself valid. Only comparing
-  ``entries`` and ``tip_sha256`` with values kept elsewhere shows that.
-- It is no protection against someone with write access who rewrites the file.
+1. A change to any entry that is followed by another entry (edit, insertion,
+   removal, reordering) breaks the chain and is refused.
+2. A change to the LAST entry is refused only if it breaks the schema or cuts the
+   line; a schema-valid change (for example its verdict from PASS to FAIL) passes,
+   because no later entry binds its hash. Only comparing ``tip_sha256`` with a
+   value kept elsewhere shows it.
+3. Removing one or more complete entries at the end, or emptying the file, passes:
+   a prefix of a valid ledger is valid. Only comparing ``entries`` and
+   ``tip_sha256`` with values kept elsewhere shows it.
+4. Rewriting the whole ledger consistently passes. There is no protection against
+   someone with write access; the chain is not a signature.
 
-Apart from the ledger file, ``record`` only creates its parent directory.
 ``show`` takes no lock: on Windows it fails while a writer holds the lock, and on
 POSIX it can see an append in progress as a cut-off line; both are reported as
 errors, and a retry after the writer has finished succeeds.

@@ -277,6 +277,29 @@ class QualityHistoryTests(unittest.TestCase):
         self.ledger.write_bytes(b"")
         self.assertEqual(show(self.ledger)["entries"], 0)
 
+    def test_a_schema_valid_change_of_the_last_entry_is_not_detected_by_the_chain(self):
+        """Documented limitation: no later entry binds the last one; only an external tip shows it."""
+        record(MANIFEST, self.pass_cmp, self.ledger)
+        record(MANIFEST, self.fail_cmp, self.ledger)
+        tip = show(self.ledger)["tip_sha256"]
+        lines = self.ledger.read_bytes().splitlines(True)
+        last = json.loads(lines[1])
+        self.assertEqual(last["verdict"], "FAIL")
+        last["verdict"], last["reasons"] = "PASS", []
+        edited = json.dumps(last, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        self.ledger.write_bytes(lines[0] + edited)
+        history = show(self.ledger)
+        self.assertEqual([r["verdict"] for r in history["rows"]], ["PASS", "PASS"], "the edit passes verification")
+        self.assertNotEqual(history["tip_sha256"], tip, "only a tip kept elsewhere reveals it")
+        # The same edit to an entry that is followed by another one is refused.
+        first = json.loads(lines[0])
+        first["verdict"] = "FAIL"
+        first["reasons"] = ["x"]
+        edited_first = json.dumps(first, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        self.ledger.write_bytes(edited_first + lines[1])
+        with self.assertRaises(LanguageRigError):
+            show(self.ledger)
+
     def test_a_writer_in_another_process_is_refused_while_the_ledger_is_locked(self):
         record(MANIFEST, self.pass_cmp, self.ledger)
         before = self.ledger.read_bytes()
