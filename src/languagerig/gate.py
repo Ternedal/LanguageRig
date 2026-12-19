@@ -194,7 +194,8 @@ def judge(comparison: dict, manifest: dict, cases: list[dict]) -> dict:
         reasons.append(f"candidate pass rate {rate:.3f} is below the floor {floor}")
     return {**verdict, "verdict": "FAIL" if reasons else "PASS", "reasons": reasons,
             "baseline": baseline, "candidate": candidate,
-            "model_digests": comparison.get("model_digests"),
+            # Only the two judged models: other entries in the comparison are not part of the verdict.
+            "model_digests": {baseline: digests[baseline], candidate: digests[candidate]},
             "passed": {baseline: totals[baseline][0], candidate: totals[candidate][0]}, "total_checks": total,
             "candidate_pass_rate": round(rate, 4), "per_category": per_category,
             "regressed_cases": regressed, "improved_cases": improved}

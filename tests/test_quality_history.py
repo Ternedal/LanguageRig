@@ -365,6 +365,25 @@ class QualityHistoryTests(unittest.TestCase):
         entry = record(manifest, self.dir / "run" / "comparison.json", self.ledger)["entry"]
         self.assertEqual((entry["verdict"], entry["regressed_case_ids"]), ("FAIL", [" "]))
 
+    def test_extra_digests_in_the_comparison_are_not_part_of_the_verdict(self):
+        """N10 (review of #15): the gate only judges two models, so only their digests are recorded."""
+        extra = self.copy(self.fail_cmp, "extra.json",
+                          lambda d: d["model_digests"].update({"extra": 123, "other:1": None}))
+        verdict = gate_module.gate(MANIFEST, extra)
+        self.assertEqual(verdict["verdict"], "FAIL")
+        self.assertEqual(set(verdict["model_digests"]), {"base:1", "cand:1"})
+        entry = record(MANIFEST, extra, self.ledger)["entry"]
+        self.assertEqual(entry["model_digests"], {"base:1": "aaa", "cand:1": "bbb"})
+        self.assertEqual(show(self.ledger)["rows"][0]["candidate_digest"], "bbb")
+        # An entry that carries a third digest is not what the gate produces, and is refused.
+        line = json.loads(self.ledger.read_bytes())
+        line["model_digests"]["extra"] = "ccc"
+        raw = chain([{k: v for k, v in line.items() if k != "prev_sha256"}])
+        self.ledger.write_bytes(raw)
+        with self.assertRaises(LanguageRigError):
+            show(self.ledger)
+        self.assertEqual(self.ledger.read_bytes(), raw)
+
     def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
         """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
         record(MANIFEST, self.pass_cmp, self.ledger)
