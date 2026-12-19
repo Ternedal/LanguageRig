@@ -301,7 +301,7 @@ class QualityHistoryTests(unittest.TestCase):
             "repeated regressed case": dict(fail, regressed_case_ids=fail["regressed_case_ids"] * 2),
             "repeated improved case": dict(fail, improved_case_ids=["x", "x"]),
             "empty reason": dict(fail, reasons=[""]),
-            "empty case id": dict(fail, regressed_case_ids=[""]),
+            "blank reason": dict(fail, reasons=[" "]),
         }
         nc = dict(fail, verdict="NOT_COMPARABLE", baseline=None, candidate=None, model_digests=None,
                   candidate_pass_rate=None, passed=None, total_checks=None, per_category=None,
@@ -318,6 +318,52 @@ class QualityHistoryTests(unittest.TestCase):
                 with self.assertRaises(LanguageRigError):
                     record(MANIFEST, self.pass_cmp, self.ledger)
                 self.assertEqual(self.ledger.read_bytes(), raw)
+
+    def make_set(self, rename: dict) -> tuple[Path, Path]:
+        """A pinned eval set like danish-core with some case ids renamed; returns (manifest, cases)."""
+        evals = self.dir / "evals"
+        evals.mkdir()
+        rows = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row["id"] = rename.get(row["id"], row["id"])
+        cases = evals / "set.jsonl"
+        cases.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        manifest.update(cases_file=cases.name, cases_sha256=hashlib.sha256(cases.read_bytes()).hexdigest())
+        path = evals / "set.manifest.json"
+        path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        return path, cases
+
+    def test_blank_and_empty_case_ids_accepted_by_the_gate_are_recorded(self):
+        """P2.1 (review of #15): the history is never stricter about case ids than judge()."""
+        for case_id in (" ", ""):
+            with self.subTest(repr(case_id)):
+                self.dir = Path(tempfile.mkdtemp(prefix="ids-", dir=self.tmp))
+                ledger = self.dir / "h.jsonl"
+                manifest, cases = self.make_set({self.lost_id: case_id})
+                data = json.loads(self.fail_cmp.read_text(encoding="utf-8"))
+                data["cases_sha256"] = hashlib.sha256(cases.read_bytes()).hexdigest()
+                for row in data["results"]:
+                    if row["id"] == self.lost_id:
+                        row["id"] = case_id
+                comparison = self.copy(self.fail_cmp, "cmp.json", lambda d: d.update(data))
+                verdict = gate_module.gate(manifest, comparison)
+                self.assertEqual(verdict["verdict"], "FAIL")
+                self.assertEqual([r["id"] for r in verdict["regressed_cases"]], [case_id])
+                entry = record(manifest, comparison, ledger)["entry"]
+                self.assertEqual(entry["regressed_case_ids"], [case_id])
+                self.assertEqual(show(ledger)["rows"][0]["regressions"], 1)
+
+    def test_a_blank_case_id_goes_through_evaluate_and_the_gate_into_the_history(self):
+        manifest, cases = self.make_set({self.lost_id: " "})
+        rows = [json.loads(line) for line in cases.read_text(encoding="utf-8").splitlines()]
+        good = {c["prompt"]: correct_answer(c) for c in rows if c["checks"]}
+        worse = dict(good)
+        worse[next(c for c in rows if c["id"] == " ")["prompt"]] = "forkert svar"
+        with ollama({"base:1": good, "cand:1": worse}) as url:
+            evaluate(cases, self.dir / "run", url=url, baseline="base:1", candidate="cand:1")
+        entry = record(manifest, self.dir / "run" / "comparison.json", self.ledger)["entry"]
+        self.assertEqual((entry["verdict"], entry["regressed_case_ids"]), ("FAIL", [" "]))
 
     def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
         """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
