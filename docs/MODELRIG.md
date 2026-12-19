@@ -103,8 +103,10 @@ dømt post (`PASS`/`FAIL`) skal også følge gatens regler for modellerne: to fo
 modelnavne, der ikke er blanke, og præcis én digest for hver af dem, der ikke er
 blank, og som ikke er ens (ens digest er samme model to gange, som gaten kalder
 `NOT_COMPARABLE`). Historikfiler skrevet før X-V02d (#16), hvor `model_digests` kunne
-rumme flere end de to dømte modeller, afvises derfor; de kunne kun opstå på `main` den
-19.12.2026 mellem #13 og #16 og er aldrig ført på riggen. Både `record` og `show` verificerer hele historikken mod kæden
+rumme flere end de to dømte modeller, afvises derfor. På `main` var det kun muligt den
+19.12.2026 mellem #13 (kl. 09.01) og #16 (kl. 16.04), og der er aldrig ført historik på
+riggen. En ældre checkout eller branch fra før #16 kan stadig skrive det gamle format;
+dens historik kan ikke læses af den nuværende version. Både `record` og `show` verificerer hele historikken mod kæden
 og skemaet først; en historik, der fejler, afvises med exit 2, og `record` skriver
 så intet. Kun én skriver ad gangen (OS-lås på filen). Ud over historikfilen
 opretter `record` kun dens mappe.

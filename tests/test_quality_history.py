@@ -417,13 +417,21 @@ class QualityHistoryTests(unittest.TestCase):
                 self.assertIn(reason, str(ctx.exception))
                 self.assertEqual(self.ledger.read_bytes(), raw)
         # The same inputs are NOT_COMPARABLE at the gate, which is why the history may refuse them.
-        for name, mutate in {
-            "same digest": lambda d: d["model_digests"].update({"cand:1": d["model_digests"]["base:1"]}),
-            "blank digest": lambda d: d["model_digests"].update({"cand:1": "  "}),
+        # Review N13 of #17: each with the gate's own reason, blank names included.
+        for name, (mutate, reason) in {
+            "same digest": (lambda d: d["model_digests"].update({"cand:1": d["model_digests"]["base:1"]}),
+                            "baseline and candidate have the same digest: the same model twice"),
+            "blank digest": (lambda d: d["model_digests"].update({"cand:1": "  "}),
+                             "comparison lacks an Ollama digest for both models"),
+            "blank baseline name": (lambda d: d.update(baseline="  "),
+                                    "comparison does not name two different, non-empty models"),
+            "blank candidate name": (lambda d: d.update(candidate="\t"),
+                                     "comparison does not name two different, non-empty models"),
         }.items():
             with self.subTest(gate=name):
                 cmp = self.copy(self.fail_cmp, f"{name.replace(' ', '_')}.json", mutate)
-                self.assertEqual(gate_module.gate(MANIFEST, cmp)["verdict"], "NOT_COMPARABLE")
+                verdict = gate_module.gate(MANIFEST, cmp)
+                self.assertEqual((verdict["verdict"], verdict["reasons"]), ("NOT_COMPARABLE", [reason]))
 
     def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
         """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
