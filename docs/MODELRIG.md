@@ -108,7 +108,8 @@ Hvad verifikationen viser, og hvad den ikke viser:
 1. En ændring af en post, der efterfølges af en anden post (redigering, indsættelse,
    fjernelse, omordning), bryder kæden og afvises.
 2. En ændring af den **sidste** post afvises kun, hvis den bryder skemaet eller
-   skærer linjen over. En skemagyldig ændring (fx dommen fra PASS til FAIL)
+   skærer linjen over. En skemagyldig ændring (fx dommen fra FAIL til PASS med
+   grundene tømt)
    passerer, fordi ingen senere post binder dens hash. Det ses kun ved at
    sammenligne `tip_sha256` med en værdi gemt andetsteds.
 3. Fjernelse af en eller flere hele poster i slutningen, eller en tømt fil,

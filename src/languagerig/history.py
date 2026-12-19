@@ -26,7 +26,8 @@ Integrity contract (what verification does and does not show):
 1. A change to any entry that is followed by another entry (edit, insertion,
    removal, reordering) breaks the chain and is refused.
 2. A change to the LAST entry is refused only if it breaks the schema or cuts the
-   line; a schema-valid change (for example its verdict from PASS to FAIL) passes,
+   line; a schema-valid change (for example its verdict from FAIL to PASS with its
+   reasons emptied) passes,
    because no later entry binds its hash. Only comparing ``tip_sha256`` with a
    value kept elsewhere shows it.
 3. Removing one or more complete entries at the end, or emptying the file, passes:
@@ -75,7 +76,8 @@ def _is_int(value: object) -> bool:
 
 
 def _is_str_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+    """A list of non-empty texts (reasons and case ids are never empty)."""
+    return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
 
 
 def _schema_error(e: dict) -> str | None:
@@ -95,7 +97,7 @@ def _schema_error(e: dict) -> str | None:
         return "calibrated is not true/false"
     for key in ("reasons", "regressed_case_ids", "improved_case_ids"):
         if not _is_str_list(e[key]):
-            return f"{key} is not a list of texts"
+            return f"{key} is not a list of non-empty texts"
     judged = e["verdict"] in ("PASS", "FAIL")
     names = (e["baseline"], e["candidate"])
     if judged:

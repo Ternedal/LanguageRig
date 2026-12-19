@@ -278,18 +278,20 @@ class QualityHistoryTests(unittest.TestCase):
                 node = node[key]
             node[path[-1]] += delta
             return entry
-        def over_total(entry, candidate):
+        def over_total(entry, side):
             """One category passes more than it has, another one less; the sums stay right."""
             entry = json.loads(json.dumps(entry))
             cats = entry["per_category"]
-            full = next(k for k, v in cats.items() if v["candidate"] == v["total"])
-            spare = next(k for k, v in cats.items() if k != full and v["candidate"] > 0)
-            cats[full]["candidate"] += 1
-            cats[spare]["candidate"] -= 1
+            full = next(k for k, v in cats.items() if v[side] == v["total"])
+            spare = next(k for k, v in cats.items() if k != full and v[side] > 0)
+            cats[full][side] += 1
+            cats[spare][side] -= 1
             return entry
         bad = {
             "category totals exceed total_checks": bump(fail, ["per_category", cat, "total"], 1),
-            "category passes exceed its total": over_total(fail, names[1]),
+            "category passes exceed its total": over_total(fail, "candidate"),
+            "baseline category passes exceed its total": over_total(fail, "baseline"),
+            "per_category disagrees with baseline passed": bump(fail, ["passed", names[0]], -1),
             "per_category disagrees with passed": dict(
                 bump(fail, ["passed", names[1]], -1),
                 candidate_pass_rate=round((fail["passed"][names[1]] - 1) / fail["total_checks"], 4)),
@@ -297,6 +299,9 @@ class QualityHistoryTests(unittest.TestCase):
             "FAIL without reasons": dict(fail, reasons=[]),
             "PASS with reasons": dict(fail, verdict="PASS"),
             "repeated regressed case": dict(fail, regressed_case_ids=fail["regressed_case_ids"] * 2),
+            "repeated improved case": dict(fail, improved_case_ids=["x", "x"]),
+            "empty reason": dict(fail, reasons=[""]),
+            "empty case id": dict(fail, regressed_case_ids=[""]),
         }
         nc = dict(fail, verdict="NOT_COMPARABLE", baseline=None, candidate=None, model_digests=None,
                   candidate_pass_rate=None, passed=None, total_checks=None, per_category=None,
