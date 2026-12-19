@@ -80,6 +80,46 @@ baseline består, fejler på kandidaten. En absolut bundgrænse sættes først, 
 en baseline er målt på riggen. Gaten dømmer kun de automatiske kontroller og
 påstår aldrig bedre dansk.
 
+### Kvalitetshistorik over tid
+
+Hver gate-dom kan føres ind i en lokal, kun-tilføj-historik, så kvaliteten af
+successive modelversioner på samme fastlåste sæt kan læses som en serie:
+
+~~~powershell
+& .\.venv\Scripts\languagerig.exe history record evals\danish-core-v1.manifest.json .\data\eval\run1\comparison.json
+& .\.venv\Scripts\languagerig.exe history show
+~~~
+
+`record` tager aldrig en dom som input: den genberegner dommen med gaten ud fra
+comparison-filen og manifestet og føjer den til `data\eval\quality-history.jsonl`.
+Det gælder også `FAIL` og `NOT_COMPARABLE`. Gaten læser hver inputfil én gang, så
+dommen og de gemte SHA-256-værdier for manifest og comparison stammer fra de samme
+bytes. Exit 0 betyder, at dommen er ført ind; selve dommen står i posten. Samme
+comparison på samme manifest føres kun ind én gang. Hver linje har `seq` og
+`prev_sha256` (SHA-256 af forrige linjes bytes) og skal følge postens skema
+(felter og typer). Både `record` og `show` verificerer hele historikken mod kæden
+og skemaet først; en historik, der fejler, afvises med exit 2, og `record` skriver
+så intet. Kun én skriver ad gangen (OS-lås på filen). Ud over historikfilen
+opretter `record` kun dens mappe.
+
+Hvad verifikationen viser, og hvad den ikke viser:
+
+1. En ændring af en post, der efterfølges af en anden post (redigering, indsættelse,
+   fjernelse, omordning), bryder kæden og afvises.
+2. En ændring af den **sidste** post afvises kun, hvis den bryder skemaet eller
+   skærer linjen over. En skemagyldig ændring (fx dommen fra PASS til FAIL)
+   passerer, fordi ingen senere post binder dens hash. Det ses kun ved at
+   sammenligne `tip_sha256` med en værdi gemt andetsteds.
+3. Fjernelse af en eller flere hele poster i slutningen, eller en tømt fil,
+   passerer: et gyldigt forstykke er selv gyldigt. Det ses kun ved at sammenligne
+   `entries` og `tip_sha256` med værdier gemt andetsteds.
+4. En konsistent omskrivning af hele historikken passerer. Kæden er ikke en
+   signatur og beskytter ikke mod en, der har skriveadgang.
+
+`show` tager ingen lås: mens en anden proces skriver, kan den fejle (Windows) eller
+se en halv linje (POSIX); begge meldes som fejl, og et nyt forsøg bagefter lykkes.
+Historikken påstår ikke bedre dansk ud over gatens automatiske kontroller.
+
 GPU-træning, GGUF-konvertering, modelkvalitet og klientadfærd afprøves på
 riggen. Den direkte sammenligning bruger ikke ModelRigs RAG; en separat
 RAG-måling skal give baseline og kandidat samme dokumentadgang.

@@ -35,8 +35,16 @@ VERDICT_FORMAT = "languagerig-regression-verdict/v1"
 
 def load_manifest(path: Path) -> dict:
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise LanguageRigError(f"Cannot read eval-set manifest: {exc}") from exc
+    return parse_manifest(raw)
+
+
+def parse_manifest(raw: bytes) -> dict:
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise LanguageRigError(f"Cannot read eval-set manifest: {exc}") from exc
     if not isinstance(manifest, dict) or manifest.get("format") != MANIFEST_FORMAT:
         raise LanguageRigError("Unknown eval-set manifest format.")
@@ -70,8 +78,16 @@ def verify_cases(manifest: dict, manifest_path: Path) -> Path:
 
 def load_cases(path: Path) -> list[dict]:
     try:
-        cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise LanguageRigError(f"Cannot read pinned cases: {exc}") from exc
+    return parse_cases(raw)
+
+
+def parse_cases(raw: bytes) -> list[dict]:
+    try:
+        cases = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise LanguageRigError(f"Cannot read pinned cases: {exc}") from exc
     return cases
 
@@ -185,11 +201,25 @@ def judge(comparison: dict, manifest: dict, cases: list[dict]) -> dict:
 
 
 def gate(manifest_path: Path, comparison_path: Path) -> dict:
-    manifest = load_manifest(manifest_path)
+    """Read each input exactly once; the verdict and the recorded digests come from the same bytes."""
     try:
-        comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+        manifest_raw = manifest_path.read_bytes()
+    except OSError as exc:
+        raise LanguageRigError(f"Cannot read eval-set manifest: {exc}") from exc
+    manifest = parse_manifest(manifest_raw)
+    cases_path = (manifest_path.parent / manifest["cases_file"]).resolve()
+    try:
+        cases_raw = cases_path.read_bytes()
+    except OSError as exc:
+        raise LanguageRigError(f"Pinned case file is missing: {manifest['cases_file']}") from exc
+    if hashlib.sha256(cases_raw).hexdigest() != manifest["cases_sha256"]:
+        raise LanguageRigError("Case file bytes differ from the manifest; bump the eval-set version.")
+    try:
+        comparison_raw = comparison_path.read_bytes()
+        comparison = json.loads(comparison_raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise LanguageRigError(f"Cannot read comparison: {exc}") from exc
-    result = judge(comparison, manifest, load_cases(verify_cases(manifest, manifest_path)))
-    result["comparison_sha256"] = hashlib.sha256(comparison_path.read_bytes()).hexdigest()
+    result = judge(comparison, manifest, parse_cases(cases_raw))
+    result["comparison_sha256"] = hashlib.sha256(comparison_raw).hexdigest()
+    result["manifest_sha256"] = hashlib.sha256(manifest_raw).hexdigest()
     return result

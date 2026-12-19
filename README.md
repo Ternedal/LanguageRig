@@ -237,6 +237,9 @@ Dette evaluerer direkte chat, ikke RAG eller rigtige værktøjskald.
 Ændrede modeldigests, ufuldstændige svar og transportfejl giver failed.
 Automatiske formatkontroller alene markerer aldrig modellen som forbedret.
 
+Gate-domme over tid føres i en kun-tilføj-historik med `languagerig history record`
+og læses med `languagerig history show`; se [docs/MODELRIG.md](docs/MODELRIG.md).
+
 ## Bogbibliotek i ModelRigs RAG
 
 ~~~powershell
