@@ -119,6 +119,22 @@ def _schema_error(e: dict) -> str | None:
                 isinstance(k, str) and isinstance(v, dict) and set(v) == {"baseline", "candidate", "total"}
                 and all(_is_int(x) and x >= 0 for x in v.values()) for k, v in c.items()):
             return "per_category is malformed"
+        # The numbers must agree with each other, as gate() produces them.
+        if sum(v["total"] for v in c.values()) != e["total_checks"]:
+            return "per_category totals do not add up to total_checks"
+        for v in c.values():
+            if v["baseline"] > v["total"] or v["candidate"] > v["total"]:
+                return "a category counts more passed checks than it has"
+        if (sum(v["baseline"] for v in c.values()) != p[names[0]]
+                or sum(v["candidate"] for v in c.values()) != p[names[1]]):
+            return "per_category does not add up to passed"
+        if rate != round(p[names[1]] / e["total_checks"], 4):
+            return "candidate_pass_rate does not equal passed / total_checks"
+        if (e["verdict"] == "FAIL") != bool(e["reasons"]):
+            return "a FAIL entry needs reasons and a PASS entry has none"
+        for key in ("regressed_case_ids", "improved_case_ids"):
+            if len(set(e[key])) != len(e[key]):
+                return f"{key} repeats a case"
     else:
         for key in ("baseline", "candidate", "model_digests", "candidate_pass_rate", "passed", "total_checks",
                     "per_category"):
@@ -126,6 +142,8 @@ def _schema_error(e: dict) -> str | None:
                 return f"a NOT_COMPARABLE entry carries {key}"
         if e["regressed_case_ids"] or e["improved_case_ids"]:
             return "a NOT_COMPARABLE entry lists cases"
+        if not e["reasons"]:
+            return "a NOT_COMPARABLE entry gives no reason"
     return None
 
 

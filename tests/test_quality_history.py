@@ -227,7 +227,7 @@ class QualityHistoryTests(unittest.TestCase):
         good = json.loads(self.ledger.read_bytes().splitlines()[0])
         nc = dict(good, verdict="NOT_COMPARABLE", baseline=None, candidate=None, model_digests=None,
                   candidate_pass_rate=None, passed=None, total_checks=None, per_category=None,
-                  regressed_case_ids=[], improved_case_ids=[])
+                  regressed_case_ids=[], improved_case_ids=[], reasons=["not comparable"])
         self.assertEqual(show_raw(chain([dict(nc, seq=1)])), 1, "a well-formed NOT_COMPARABLE entry is valid")
         bad = {
             "model_digests is a list": dict(good, model_digests=["aaa", "bbb"]),
@@ -263,6 +263,56 @@ class QualityHistoryTests(unittest.TestCase):
                 self.ledger.write_bytes(raw)
                 with self.assertRaises(LanguageRigError):
                     show(self.ledger)
+
+    def test_an_entry_whose_numbers_disagree_is_refused(self):
+        """N5: counts, rate, reasons and case lists must agree with each other, as gate() produces them."""
+        record(MANIFEST, self.fail_cmp, self.ledger)
+        fail = json.loads(self.ledger.read_bytes().splitlines()[0])
+        names = (fail["baseline"], fail["candidate"])
+        cat = next(iter(fail["per_category"]))
+
+        def bump(entry, path, delta):
+            entry = json.loads(json.dumps(entry))
+            node = entry
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] += delta
+            return entry
+        def over_total(entry, candidate):
+            """One category passes more than it has, another one less; the sums stay right."""
+            entry = json.loads(json.dumps(entry))
+            cats = entry["per_category"]
+            full = next(k for k, v in cats.items() if v["candidate"] == v["total"])
+            spare = next(k for k, v in cats.items() if k != full and v["candidate"] > 0)
+            cats[full]["candidate"] += 1
+            cats[spare]["candidate"] -= 1
+            return entry
+        bad = {
+            "category totals exceed total_checks": bump(fail, ["per_category", cat, "total"], 1),
+            "category passes exceed its total": over_total(fail, names[1]),
+            "per_category disagrees with passed": dict(
+                bump(fail, ["passed", names[1]], -1),
+                candidate_pass_rate=round((fail["passed"][names[1]] - 1) / fail["total_checks"], 4)),
+            "pass rate not passed / total": dict(fail, candidate_pass_rate=round(fail["candidate_pass_rate"] - 0.01, 4)),
+            "FAIL without reasons": dict(fail, reasons=[]),
+            "PASS with reasons": dict(fail, verdict="PASS"),
+            "repeated regressed case": dict(fail, regressed_case_ids=fail["regressed_case_ids"] * 2),
+        }
+        nc = dict(fail, verdict="NOT_COMPARABLE", baseline=None, candidate=None, model_digests=None,
+                  candidate_pass_rate=None, passed=None, total_checks=None, per_category=None,
+                  regressed_case_ids=[], improved_case_ids=[], reasons=[])
+        bad["NOT_COMPARABLE without a reason"] = nc
+        self.assertEqual(show(self.ledger)["entries"], 1, "the real FAIL entry itself is consistent")
+        for name, entry in bad.items():
+            with self.subTest(name):
+                raw = chain([{k: v for k, v in entry.items() if k != "prev_sha256"}])
+                self.ledger.write_bytes(raw)
+                with self.assertRaises(LanguageRigError) as ctx:
+                    show(self.ledger)
+                self.assertNotIn("fields differ", str(ctx.exception), "refused for its numbers, not its shape")
+                with self.assertRaises(LanguageRigError):
+                    record(MANIFEST, self.pass_cmp, self.ledger)
+                self.assertEqual(self.ledger.read_bytes(), raw)
 
     def test_removing_complete_entries_at_the_end_is_not_detected_by_the_chain(self):
         """Documented limitation: a prefix of a valid ledger is valid; only an external tip shows it."""
