@@ -216,6 +216,12 @@ Brug samme Ollama-port som MODELRIG_OLLAMA_URL på riggen.
 
 ## Sammenligning
 
+[Kalivs V1-prøve](https://github.com/Ternedal/ModelRig/issues/2275#issuecomment-8117607579) målte blandt andet svartid.
+Dansk svarkvalitet skal vurderes separat. Brug samme opgaver til begge modeller,
+og læs svarene side om side i `comparison.html`, før du registrerer vurderingen.
+Hvis formålet er at måle modelændringen alene, så hold dokumentopslag ude af prøven.
+[Evaluering og historik](docs/MODELRIG.md) beskriver, hvordan du følger resultaterne over tid.
+
 Importér også den uændrede danske grundmodel i samme lokale Ollama, og brug
 dens præcise modelnavn som baseline. Begge navne skal eksistere og have
 forskellige modeldigests:
